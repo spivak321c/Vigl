@@ -1,161 +1,196 @@
-# Vigil — a circuit breaker for AI trading agents on Solana
+# Vigil — the pre-sign security control plane for Solana agents
 
-**Track:** Coingecko Long Tail Hackathon — Agents track
-**Built:** entirely from 1 Dec 2026 onward, for this hackathon. Not an existing project.
+Vigil evaluates a proposed Solana swap before the calling agent constructs or signs a transaction. It combines CoinGecko onchain market data with mint-account authority state read directly from Solana RPC, then returns an explainable **ALLOW**, **WARN**, or **BLOCK** decision with a source attached to every signal.
 
-Vigil is a pre-sign policy check for Solana trading agents. Before an agent (a Solana Agent
-Kit bot, an MCP-connected copilot, a custom trading loop) signs a swap, it calls
-`vigil_check_trade`. Vigil pulls the token's live onchain price, the pool's real liquidity and
-holder concentration from the **Coingecko API**, cross-checks the mint's real authority state
-over **Solana RPC**, and returns `ALLOW`, `WARN`, or `BLOCK` — with every number traced to the
-call that produced it. On `BLOCK`, the agent never builds the transaction, let alone signs it.
+**Product wedge:** transaction security for teams building autonomous Solana trading agents.  
+**CoinGecko Long Tail track:** the bounty's suggested "price check for agent trades" idea.  
+**Solana Request for Startups:** "Security for the agentic age" — transaction monitoring and runtime firewalls for agent-driven activity.
 
-> Live landing page: `landing/index.html` (deploy to GitHub Pages / Vercel / Netlify — see
-> [Deploying the landing page](#deploying-the-landing-page))
-> Demo video: `demo/video/vigil-demo.mp4` (2:39, under the 3-minute limit — shot list in
-> `demo/video/script.md`, captions in `demo/video/vigil-demo.srt`)
+> Vigil is a read-only decision service. The calling agent must enforce the verdict. Vigil does not custody funds, hold signing keys, build swaps, or guarantee that a trade is safe.
 
----
+## What changed for the December 2026 hackathon
 
-## Why this, and not another market-commentary agent
+The repository was created on 3 December 2026 for this build. The new product surface is a local operator dashboard and control plane, separate from the original CLI/MCP proof of concept:
 
-This track's own prompts (due-diligence memos, "why did it move" notes, new-pool briefs) are
-all **observe-and-narrate** agents — useful, but none of them stop a bad transaction from being
-signed. Solana's own [Request for Startups](https://solana.com/solutions/request-for-startups)
-names the gap directly under "Security for the agentic age": agent-specific permissions and
-runtime firewalls are still an open category, not a crowded one, as agents start acting
-autonomously with real funds. Vigil is a small, concrete instance of that firewall: one
-dangerous action (signing a swap), checked against real data, every time.
+- Responsive dashboard for trade quote input, policy verdict and five-signal evidence trace.
+- Decision log for the active browser session, with sample and live modes clearly distinguished.
+- Policy controls for price divergence, liquidity, holder concentration, and mint/freeze authority.
+- Local HTTP API for agent integrations, alongside MCP.
+- Independent upstream collection and fail-closed evaluation: a missing or malformed required signal is visible and blocks the trade.
+- Request validation, bounded JSON bodies, security headers, static path traversal protection, and loopback-only server binding by default.
+
+The sample scenarios are illustrative. The "safe" sample proves the deterministic policy path only; it does not claim that a real token or trade is safe.
 
 ## Quickstart
 
-```bash
-git clone <this-repo> vigil && cd vigil
+Requirements: Node.js 18.17+ and npm.
+
+~~~bash
+git clone https://github.com/spivak321c/vigil.git
+cd vigil
 npm install
-cp .env.example .env   # optional for the offline demo — see below
+cp .env.example .env
+npm start
+~~~
 
-# Offline demo, no API key required — replays recorded-shape fixture data (see
-# demo/fixtures/README.md for exactly what that means and why):
-npm run demo:risky     # -> BLOCK, 4 reasons, full trace
-npm run demo:safe      # -> ALLOW, then signs a real transaction on Solana devnet
+Open http://127.0.0.1:4173.
 
-# Live mode — needs COINGECKO_API_KEY in .env (Analyst plan, free for registered
-# hackathon builders until 31 Dec — see https://www.coingecko.com/en/api):
-npm run demo:live -- <mint> <poolAddress> <outputAmountTokens> <quotedOutputUsd>
+For live checks, set a CoinGecko API key in .env:
 
-# Run as an MCP tool any MCP client can call:
-npm run mcp
-```
+~~~dotenv
+COINGECKO_API_KEY=your_key_here
+COINGECKO_PLAN=demo
+SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
+~~~
 
-Example (SOL/USDC, SOL mint used as a readable stand-in for "the token being priced"):
+The dashboard demo buttons work offline and make no external API calls. A live check without a CoinGecko key or reachable data source returns **BLOCK** with explicit unavailable-source evidence. Vigil never silently substitutes sample data for live data.
 
-```bash
-npm run demo:live -- EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v \
-  7qbRF6YsyGuLUVs6Y1q64bdVrfe4ZcUUz1JRdoVNUJnm 497.32 500.00
-```
+## Tests and demos
 
-### Running the test suite
-
-```bash
+~~~bash
 npm test
-```
+npm run demo:risky
+npm run demo:safe
+~~~
 
-`test/policy.test.js` unit-tests the decision engine (`src/policy.js`) directly — no network
-needed, pure policy logic.
+The risky fixture should return BLOCK. The safe fixture should return ALLOW. These are policy fixtures, not current market recommendations and not proof that the sample quote is executable.
 
-## How Coingecko API is used
+The optional devnet transfer in the CLI demo is disabled by default. Set DEMO_DEVNET_SIGN=1 only when you intentionally want the demo harness to send a tiny devnet system transfer. That transfer is not a swap and is not a production signing integration.
 
-Coingecko's onchain (GeckoTerminal) endpoints are the core data source for three of Vigil's five
-checks, called from `src/coingecko.js`:
+## How CoinGecko API is used
 
-| Check | Endpoint |
-|---|---|
-| Fair value vs. quoted price | `GET /onchain/simple/networks/solana/token_price/{address}` |
-| Pool liquidity floor | `GET /onchain/networks/solana/pools/{poolAddress}` |
-| Holder concentration | `GET /onchain/networks/solana/tokens/{address}/top_holders` |
+CoinGecko's GeckoTerminal onchain endpoints are core decision inputs:
 
-`src/checkTrade.js` calls all three in parallel, computes price impact against the onchain fair
-value, and attaches the exact endpoint URL used to every row of the decision trace — so a judge
-(or the agent calling Vigil) can re-run the same request and see the same number. The client
-supports both the free Demo plan and the Analyst plan (`COINGECKO_PLAN=pro`) that registered
-hackathon builders get for free until 31 Dec, for the higher rate limits.
+| Signal | Endpoint family | Policy use |
+|---|---|---|
+| Token price | /onchain/simple/networks/solana/token_price/{address} | Compare quote value with onchain fair value |
+| Pool reserves | /onchain/networks/solana/pools/{poolAddress} | Warn/block when routed pool liquidity is thin |
+| Top holders | /onchain/networks/solana/tokens/{address}/top_holders | Measure largest non-pool holder share |
 
-Coingecko attribution: data shown anywhere Vigil's output is displayed should carry the
-"Powered by Coingecko API" attribution per the [attribution guide](https://brand.coingecko.com/resources/attribution-guide); the landing page footer includes it.
+Every resulting trace row includes the provider, endpoint, mode (live, fixture, or error) and source error when present. Data displayed in Vigil is attributed to the **CoinGecko API**. See the [CoinGecko attribution guide](https://brand.coingecko.com/resources/attribution-guide).
+
+The fixtures in demo/fixtures/ are hand-authored response-shaped examples. They are not API captures. Never cite them as a live market signal.
 
 ## How Solana is used
 
-Two ways:
+Vigil reads the SPL mint account over Solana RPC using getMint, including the Token-2022 program fallback, to inspect live mint and freeze authorities. This is direct Solana onchain state, independent of CoinGecko market data.
 
-1. **Ground-truth mint state.** `src/solana.js` reads the SPL mint account directly over Solana
-   RPC (`getMint`, from `@solana/spl-token`) to check whether mint authority and freeze authority
-   are still live — the single most reliable rug signal, and one Coingecko's market data alone
-   can't give you. Vigil checks it against this, not against a market-data proxy.
-2. **Real signing.** `demo/run-demo.mjs` is a toy trading agent: on `ALLOW`/`WARN` it generates a
-   fresh devnet keypair, requests a devnet airdrop, and builds + signs + sends a real Solana
-   devnet transaction — proving the gate is wired into an actual signing path, not just printing
-   a verdict. On `BLOCK` it stops before a transaction is ever constructed.
+The caller's transaction signer remains outside Vigil. The exported withTradeGate helper provides a guard that calls the execution callback only after ALLOW. WARN is denied unless the caller explicitly sets allowWarn after its own review/approval step:
 
-`mcp/server.js` exposes the same check as the `vigil_check_trade` MCP tool, so any MCP-capable
-Solana agent (Solana Agent Kit, a Claude Code / Cursor agent, a custom bot) can call it as a
-pre-sign gate without depending on this repo's own demo harness.
+~~~js
+import { withTradeGate } from "./src/index.js";
 
-## Screenshots
+const result = await withTradeGate(trade, async ({ trade, decision }) => {
+  return buildAndSignSwap(trade);
+}, { allowWarn: false });
 
-**Trade blocked — four independent reasons, each sourced:**
+if (!result.executed) {
+  console.log("Trade did not reach the signing path:", result.decision.verdict);
+}
+~~~
 
-![Vigil blocking a risky trade](docs/screenshot-block.png)
+Integration contract:
 
-**Trade allowed — clean trace, proceeds to sign:**
+1. Obtain a proposed swap quote from your execution/aggregator layer.
+2. Call Vigil with the output mint, routed pool, token amount and quoted USD value.
+3. On **BLOCK**, do not build or sign the transaction.
+4. On **WARN**, the gate stops execution by default. An integration may pass allowWarn only after its explicit review/approval flow.
+5. On **ALLOW**, your own transaction builder and signer may proceed under their own controls.
 
-![Vigil allowing a clean trade](docs/screenshot-allow.png)
+The CLI's optional devnet demonstration sends a native SOL transfer only. It does not execute a swap.
 
-_(Both captured from `npm run demo:risky` / `npm run demo:safe` against the fixtures in
-`demo/fixtures/` — see that folder's README for exactly what "fixture" means here.)_
+## Dashboard and HTTP API
 
-## Policy
+The server binds to 127.0.0.1 by default.
 
-Defaults, in `src/policy.js` — change them by passing a `policy` object to `checkTrade()`:
-
-| Check | Warn | Block |
+| Route | Method | Purpose |
 |---|---|---|
-| Price impact vs. Coingecko fair value | ≥ 1.0% | ≥ 3.0% |
-| Pool liquidity (USD) | < $75,000 | < $20,000 |
-| Top non-LP holder share | ≥ 15% | ≥ 30% |
-| Mint authority live | — | blocked by default |
-| Freeze authority live | — | blocked by default |
+| /api/health | GET | Service and non-secret configuration status |
+| /api/policy | GET | Current in-memory policy |
+| /api/policy | PUT | Update policy for this process |
+| /api/check | POST | Run a live trade assessment |
+| /api/demo/safe | POST | Run offline safe fixture |
+| /api/demo/risky | POST | Run offline risky fixture |
 
-## Repo layout
+Example:
 
-```
-src/            core engine — coingecko.js, solana.js, policy.js, checkTrade.js (no UI, no CLI)
-mcp/server.js   MCP stdio server exposing vigil_check_trade
-demo/           run-demo.mjs (toy trading agent) + fixtures/ (offline demo data, see its README)
-scripts/        record-fixtures.mjs — capture real fixtures once you have an API key
-landing/        the landing page (index.html, self-contained, deployable as-is)
-test/           policy.test.js — node:test unit tests, no network required
-docs/           README screenshots
-```
+~~~bash
+curl -s http://127.0.0.1:4173/api/check \
+  -H 'content-type: application/json' \
+  -d '{
+    "outputMint":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "poolAddress":"7qbRF6YsyGuLUVs6Y1q64bdVrfe4ZcUUz1JRdoVNUJnm",
+    "outputAmountTokens":497.32,
+    "quotedOutputUsd":500
+  }'
+~~~
 
-## Deploying the landing page
+The API returns HTTP 200 for a completed policy evaluation even when the verdict is BLOCK. Invalid request shape returns a 4xx error.
 
-`landing/index.html` is self-contained (CDN fonts only, no build step). Drag the `landing/`
-folder into [Vercel](https://vercel.com/new) or [Netlify](https://app.netlify.com/drop), or serve
-it via GitHub Pages — any of the three gives you the "live app" link this track's submission
-asks for in under two minutes.
+**Policy persistence:** dashboard edits live in memory for the current server process only and reset when it restarts. There is no user/authentication system or durable multi-tenant policy store in this MVP.
 
-## Honesty notes (read before you judge this)
+## MCP integration
 
-- **Fixtures are illustrative, not live captures.** `demo/fixtures/*.json` are shaped exactly
-  like real Coingecko/GeckoTerminal responses but were written by hand to exercise both policy
-  branches cleanly — see `demo/fixtures/README.md`. Run `npm run record-fixtures` with a real key
-  to replace them with genuine captured data.
-- **The risky fixture's token is fictitious.** "DEMO" in `demo/fixtures/risky-trade.json` is not
-  a real, deployed Solana token. No claim is made about any real project.
-- **The devnet signature in the screenshots is honest, not staged.** The ALLOW screenshot shows
-  Vigil's own graceful fallback message (no network in the build sandbox) rather than a faked
-  transaction signature. Run `npm run demo:safe` yourself to see a real signed devnet transaction.
+Run:
+
+~~~bash
+npm run mcp
+~~~
+
+Add a stdio server entry to your MCP client configuration:
+
+~~~json
+{
+  "mcpServers": {
+    "vigil": {
+      "command": "node",
+      "args": ["/absolute/path/to/vigil/mcp/server.js"]
+    }
+  }
+}
+~~~
+
+The vigil_check_trade tool returns the policy verdict and trace. A policy BLOCK is a successful assessment result, not an MCP transport failure. The calling agent must stop its execution path when the result verdict is BLOCK.
+
+## Default policy
+
+| Signal | Warn | Block |
+|---|---:|---:|
+| Quote deviation from CoinGecko onchain price | ≥ 1% | ≥ 3% |
+| Pool liquidity | < $75,000 | < $20,000 |
+| Largest non-pool holder share | ≥ 15% | ≥ 30% |
+| Mint authority active | — | Yes |
+| Freeze authority active | — | Yes |
+
+**All five signals are required.** Missing price, pool, holder or mint state cannot be interpreted as safe. The policy engine returns an explicit BLOCK row with an unavailable value and a reason.
+
+## Solana Request for Startups alignment
+
+Vigil is a narrow first product for the Solana request **Security for the agentic age** (proposed by Robert Chen of OtterSec): a runtime transaction firewall for autonomous agents. It starts with one high-risk action — allowing a trading agent to proceed toward a swap signature — and adds market-aware evidence to the policy decision. It is intentionally narrower than a general-purpose wallet firewall or chain-wide threat-monitoring product.
+
+## Bounty readiness checklist
+
+The Superteam/CoinGecko listing asks for a working build, CoinGecko data as a core product input, meaningful Solana usage, a public repository, reproducible setup instructions, env example, screenshots, a public demo video of up to three minutes, and CoinGecko attribution wherever data is shown.
+
+| Requirement | Current state in this repository |
+|---|---|
+| CoinGecko data drives decisions | Implemented in live check path; live credentials required to verify |
+| Solana integration | Implemented via mainnet RPC mint account reads |
+| Working UI | Local dashboard and HTTP API implemented; run locally to verify |
+| MCP agent integration | Implemented; test with a real MCP client |
+| No committed API keys | .env is ignored; .env.example contains placeholders |
+| Setup and usage README | Included |
+| CoinGecko attribution | Dashboard and README included |
+| 2–4 fresh dashboard screenshots | Still needs capture from a running dashboard |
+| Public, viewable demo video ≤3 minutes | Existing repo has a demo video; re-record/verify against the new UI |
+| Live end-to-end test with registered Analyst key | Still required before submission |
+
+Do not submit until live API, real Solana RPC, MCP enforcement in a sample agent, screenshots and a fresh public demo have been verified. The bounty listing says complimentary Analyst access requests close **12 December 2026, 23:59 UTC** and submission closes **15 December 2026, 23:59 UTC**. Confirm the live listing before relying on those dates.
+
+## Production gaps
+
+This MVP is not production-ready. Before serving multiple agents or external users, add authentication and scoped API credentials, durable append-only audit storage, replay protection, rate limiting, upstream timeouts/retries with freshness bounds, monitoring/alerting, policy versioning and approvals, and an execution adapter that the caller cannot bypass. An agent can ignore a read-only policy service; enforcement is real only when the agent's signing path is architecturally gated.
 
 ## License
 
-MIT — see `LICENSE`.
+MIT.

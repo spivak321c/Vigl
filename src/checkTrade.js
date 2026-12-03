@@ -1,7 +1,5 @@
 /**
- * Orchestrates one trade check: pulls onchain price, pool liquidity, holder concentration
- * (Coingecko) and live mint/freeze authority (Solana RPC), computes price impact, then runs
- * the policy. Returns a full decision object with a traceable source for every number.
+ * Independent pre-sign assessment. Missing or malformed evidence fails closed.
  */
 import { CoingeckoClient } from "./coingecko.js";
 import { SolanaReader } from "./solana.js";
@@ -9,119 +7,125 @@ import { evaluatePolicy, DEFAULT_POLICY } from "./policy.js";
 
 const NETWORK = "solana";
 
-/**
- * @param {object} trade
- * @param {string} trade.outputMint - SPL mint address of the token being bought
- * @param {string} trade.poolAddress - GeckoTerminal pool address the swap routes through
- * @param {number} trade.outputAmountTokens - quoted output, in tokens (not lamports)
- * @param {number} trade.quotedOutputUsd - quoted output value in USD, as reported by the swap aggregator
- * @param {object} [opts]
- */
 export async function checkTrade(trade, opts = {}) {
+  validateTrade(trade);
   const {
     apiKey = process.env.COINGECKO_API_KEY,
     plan = process.env.COINGECKO_PLAN || "demo",
     rpcUrl = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com",
-    fixtures = null, // { coingecko: {...}, solana: {...}, recordedAt }
+    fixtures = null,
     policy = DEFAULT_POLICY,
   } = opts;
 
   const cg = new CoingeckoClient({ apiKey, plan, fixtures: fixtures?.coingecko });
   const sol = new SolanaReader({ rpcUrl, fixtures: fixtures?.solana });
-
   const { outputMint, poolAddress } = trade;
 
   const [priceRes, poolRes, holdersRes, mintState] = await Promise.all([
-    cg.onchainTokenPrice(NETWORK, outputMint),
-    cg.onchainPool(NETWORK, poolAddress),
-    cg.onchainTopHolders(NETWORK, outputMint).catch((e) => ({ data: null, error: e.message, endpoint: "n/a" })),
-    sol
-      .mintAuthorityState(outputMint)
-      .catch((e) => ({ mintAuthorityActive: null, freezeAuthorityActive: null, error: e.message, endpoint: "n/a" })),
+    capture(() => cg.onchainTokenPrice(NETWORK, outputMint)),
+    capture(() => cg.onchainPool(NETWORK, poolAddress)),
+    capture(() => cg.onchainTopHolders(NETWORK, outputMint)),
+    capture(() => sol.mintAuthorityState(outputMint)),
   ]);
 
-  const fairPrice = extractFairPrice(priceRes.data, outputMint);
-  const poolInfo = extractPool(poolRes.data);
-  const holderInfo = extractTopHolder(holdersRes.data);
+  const fairPrice = readFairPrice(priceRes.data, outputMint);
+  const pool = readPool(poolRes.data);
+  const holder = readTopHolder(holdersRes.data);
+  const fairValueOutputUsd = fairPrice != null ? fairPrice * trade.outputAmountTokens : null;
+  const priceImpactPct = fairValueOutputUsd != null && fairValueOutputUsd > 0
+    ? ((trade.quotedOutputUsd - fairValueOutputUsd) / fairValueOutputUsd) * 100
+    : null;
 
-  const fairValueOutputUsd =
-    fairPrice != null && trade.outputAmountTokens != null ? fairPrice * trade.outputAmountTokens : null;
-
-  const priceImpactPct =
-    fairValueOutputUsd != null && trade.quotedOutputUsd != null
-      ? ((trade.quotedOutputUsd - fairValueOutputUsd) / fairValueOutputUsd) * 100
-      : null;
-
-  const ctx = {
+  const sources = {
+    price: source("coingecko:onchain-token-price", priceRes, "/onchain/simple/networks/solana/token_price"),
+    pool: source("coingecko:geckoterminal-pool", poolRes, "/onchain/networks/solana/pools"),
+    holders: source("coingecko:top-holders", holdersRes, "/onchain/networks/solana/tokens/top_holders"),
+    mintState: source("solana-rpc:mint-account", mintState, "getMint"),
+  };
+  const decision = evaluatePolicy({
     priceImpactPct,
-    poolLiquidityUsd: poolInfo.reserveUsd,
-    topHolderPct: holderInfo.topHolderPct,
-    mintAuthorityActive: mintState.mintAuthorityActive,
-    freezeAuthorityActive: mintState.freezeAuthorityActive,
-    sources: {
-      price: {
-        provider: "coingecko:/onchain/simple/networks/solana/token_price",
-        endpoint: priceRes.endpoint,
-        mode: priceRes.mode,
-      },
-      pool: {
-        provider: "coingecko:/onchain/networks/solana/pools/{address}",
-        endpoint: poolRes.endpoint,
-        mode: poolRes.mode,
-      },
-      holders: {
-        provider: "coingecko:/onchain/networks/solana/tokens/{address}/top_holders",
-        endpoint: holdersRes.endpoint,
-        mode: holdersRes.mode,
-      },
-      mintState: {
-        provider: "solana-rpc:getAccountInfo(mint)",
-        endpoint: mintState.endpoint,
-        mode: mintState.mode,
-      },
-    },
-  };
+    poolLiquidityUsd: pool.reserveUsd,
+    topHolderPct: holder.topHolderPct,
+    mintAuthorityActive: mintState.data?.mintAuthorityActive ?? null,
+    freezeAuthorityActive: mintState.data?.freezeAuthorityActive ?? null,
+    sources,
+  }, policy);
 
-  const decision = evaluatePolicy(ctx, policy);
+  const modes = Object.values(sources).map((item) => item.mode);
+  const dataMode = modes.every((mode) => mode === "fixture") ? "fixture"
+    : modes.every((mode) => mode === "live") ? "live" : "partial";
 
   return {
-    trade,
-    fairPrice,
-    fairValueOutputUsd,
-    pool: poolInfo,
-    holder: holderInfo,
-    ...decision,
+    id: "vdl_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8),
+    checkedAt: new Date().toISOString(), dataMode, trade, fairPrice,
+    fairValueOutputUsd, pool, holder, sources, ...decision,
   };
 }
 
-function extractFairPrice(data, mint) {
+function validateTrade(trade) {
+  if (!trade || typeof trade !== "object" || Array.isArray(trade)) {
+    throw new TypeError("Trade must be a JSON object.");
+  }
+  for (const field of ["outputMint", "poolAddress"]) {
+    if (typeof trade[field] !== "string" || trade[field].trim().length < 20 || trade[field].trim().length > 64) {
+      throw new TypeError(field + " must be an address between 20 and 64 characters.");
+    }
+  }
+  for (const field of ["outputAmountTokens", "quotedOutputUsd"]) {
+    if (typeof trade[field] !== "number" || !Number.isFinite(trade[field]) || trade[field] <= 0) {
+      throw new TypeError(field + " must be a finite positive number.");
+    }
+  }
+}
+
+async function capture(fn) {
+  try {
+    const result = await fn();
+    return { data: result, mode: result?.mode || "live", endpoint: result?.endpoint || "unknown", recordedAt: result?.recordedAt || null, error: null };
+  } catch (error) {
+    return { data: null, mode: "error", endpoint: "unavailable", recordedAt: null, error: String(error?.message || error || "Unknown error").slice(0, 240) };
+  }
+}
+
+function source(provider, result, fallback) {
+  return { provider, endpoint: result.endpoint || fallback, mode: result.mode, recordedAt: result.recordedAt, error: result.error };
+}
+
+function readFairPrice(data, mint) {
   const prices = data?.data?.attributes?.token_prices;
-  if (!prices) return null;
-  const key = Object.keys(prices).find((k) => k.toLowerCase() === mint.toLowerCase());
-  const raw = key ? prices[key] : undefined;
-  return raw != null ? Number(raw) : null;
+  if (!prices || typeof prices !== "object") return null;
+  const key = Object.keys(prices).find((candidate) => candidate.toLowerCase() === mint.toLowerCase());
+  return key ? finiteNumber(prices[key]) : null;
 }
 
-function extractPool(data) {
+function readPool(data) {
   const attrs = data?.data?.attributes;
-  if (!attrs) return { reserveUsd: null, name: null };
+  if (!attrs) return { reserveUsd: null, name: null, dex: null, volume24hUsd: null };
   return {
-    reserveUsd: attrs.reserve_in_usd != null ? Number(attrs.reserve_in_usd) : null,
+    reserveUsd: finiteNumber(attrs.reserve_in_usd),
     name: attrs.name || null,
     dex: data?.data?.relationships?.dex?.data?.id || null,
-    volume24hUsd: attrs.volume_usd?.h24 != null ? Number(attrs.volume_usd.h24) : null,
+    volume24hUsd: finiteNumber(attrs.volume_usd?.h24),
   };
 }
 
-function extractTopHolder(data) {
+function readTopHolder(data) {
   const holders = data?.data?.attributes?.holders;
   if (!Array.isArray(holders) || holders.length === 0) return { topHolderPct: null, holders: [] };
-  // Exclude addresses the response already flags as LP / pool / known-locked, so we are
-  // measuring real single-wallet concentration risk, not the liquidity pool itself.
-  const nonPool = holders.filter((h) => !h.is_pool_or_locked);
+  const nonPool = holders.filter((holder) => !holder.is_pool_or_locked);
   const top = (nonPool.length ? nonPool : holders)[0];
   return {
-    topHolderPct: top?.percentage != null ? Number(top.percentage) : null,
-    holders,
+    topHolderPct: finiteNumber(top?.percentage),
+    holders: holders.map((holder) => ({
+      address: holder.address || null,
+      percentage: finiteNumber(holder.percentage),
+      isPoolOrLocked: Boolean(holder.is_pool_or_locked),
+    })),
   };
+}
+
+function finiteNumber(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
 }

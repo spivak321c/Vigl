@@ -1,110 +1,71 @@
 #!/usr/bin/env node
-/**
- * Vigil demo agent.
- *
- * A toy "trading agent" that proposes a swap, asks Vigil to check it against live Coingecko
- * data and live Solana mint state, and only signs a transaction when Vigil says ALLOW or WARN.
- * A BLOCK verdict means the transaction is never built, let alone signed.
- *
- * Usage:
- *   node demo/run-demo.mjs --fixtures safe     # offline demo, clean trade -> ALLOW -> signs on devnet
- *   node demo/run-demo.mjs --fixtures risky    # offline demo, bad trade -> BLOCK -> refuses to sign
- *   node demo/run-demo.mjs --live <mint> <pool> <outputAmountTokens> <quotedOutputUsd>
- *                                               # real Coingecko + real Solana RPC, needs COINGECKO_API_KEY
- */
+/** Offline policy demos and optional live checks. The devnet operation is a tiny SOL transfer, not a swap. */
 import "dotenv/config";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Connection, Keypair, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
-import { checkTrade } from "../src/checkTrade.js";
+import { withTradeGate } from "../src/agentGuard.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
+const __dirname=path.dirname(fileURLToPath(import.meta.url));
 function loadFixture(name) {
-  const file = path.join(__dirname, "fixtures", `${name}-trade.json`);
-  return JSON.parse(fs.readFileSync(file, "utf8"));
+  return JSON.parse(fs.readFileSync(path.join(__dirname,"fixtures",name+"-trade.json"),"utf8"));
 }
-
 function printTrace(result) {
-  const badge = { ALLOW: "✅ ALLOW", WARN: "⚠️  WARN", BLOCK: "⛔ BLOCK" }[result.verdict];
-  console.log(`\n${badge}\n`);
-  for (const r of result.reasons) console.log(`  • ${r}`);
-  console.log("\n  trace:");
-  for (const t of result.trace) {
-    const val = typeof t.value === "boolean" ? (t.value ? "true" : "false") : `${t.value}${t.unit === "%" ? "%" : t.unit === "usd" ? " USD" : ""}`;
-    console.log(`    [${t.level.padEnd(5)}] ${t.check.padEnd(22)} = ${String(val).padEnd(14)} source: ${t.source.provider} (${t.source.mode})`);
+  console.log("\n"+result.verdict+"\n");
+  for(const reason of result.reasons) console.log("  - "+reason);
+  console.log("\n  evidence trace:");
+  for(const row of result.trace) {
+    const value=row.value===null||row.value===undefined?"unavailable":typeof row.value==="boolean"?String(row.value):String(row.value)+(row.unit==="%"?"%":row.unit==="USD"?" USD":"");
+    console.log("    ["+row.level.padEnd(5)+"] "+row.check.padEnd(23)+" = "+value+" · "+row.source.provider+" ("+row.source.mode+")");
   }
   console.log("");
 }
-
-async function maybeSignOnDevnet(result) {
-  if (result.verdict === "BLOCK") {
-    console.log("  Vigil blocked this trade. The agent will NOT build or sign a transaction.\n");
+async function maybeSignDemoTransfer() {
+  if(process.env.DEMO_DEVNET_SIGN!=="1") {
+    console.log("  Policy gate passed. Devnet transfer is disabled by default.");
+    console.log("  Set DEMO_DEVNET_SIGN=1 to send a tiny native SOL devnet transfer (not a swap).\n");
     return;
   }
-  console.log("  Vigil cleared this trade. Building a real devnet transaction to prove the agent signs for real...");
-  try {
-    const connection = new Connection("https://api.devnet.solana.com", "confirmed");
-    const payer = Keypair.generate();
-    const sig = await connection.requestAirdrop(payer.publicKey, 1_000_000); // 0.001 SOL, just enough for a memo-sized transfer
-    await connection.confirmTransaction(sig, "confirmed");
-
-    const recipient = Keypair.generate().publicKey; // demo recipient — stands in for the swap program/counterparty
-    const tx = new Transaction().add(
-      SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: recipient, lamports: 1000 })
-    );
-    const txSig = await sendAndConfirmTransaction(connection, tx, [payer]);
-    console.log(`  ✔ Signed and confirmed on Solana devnet: https://explorer.solana.com/tx/${txSig}?cluster=devnet\n`);
-  } catch (err) {
-    console.log(`  (devnet signing skipped: ${err.message} — this only needs network access, the Vigil decision above is unaffected)\n`);
-  }
+  const connection=new Connection("https://api.devnet.solana.com","confirmed");
+  const payer=Keypair.generate();
+  const airdrop=await connection.requestAirdrop(payer.publicKey,1_000_000);
+  await connection.confirmTransaction(airdrop,"confirmed");
+  const recipient=Keypair.generate().publicKey;
+  const tx=new Transaction().add(SystemProgram.transfer({fromPubkey:payer.publicKey,toPubkey:recipient,lamports:1000}));
+  const signature=await sendAndConfirmTransaction(connection,tx,[payer]);
+  console.log("  Confirmed devnet transfer: https://explorer.solana.com/tx/"+signature+"?cluster=devnet\n");
 }
-
+async function assess(trade, options={}) {
+  const gated=await withTradeGate(trade,async()=>maybeSignDemoTransfer(),{
+    ...options,
+    allowWarn:process.env.DEMO_ALLOW_WARN==="1"
+  });
+  printTrace(gated.decision);
+  if(!gated.executed) {
+    console.log("  Execution callback was not called. " + gated.decision.verdict + " requires review or blocks execution.\n");
+  }
+  return gated;
+}
 async function main() {
-  const args = process.argv.slice(2);
-  const fixturesFlagIdx = args.indexOf("--fixtures");
-
-  if (fixturesFlagIdx !== -1) {
-    const which = args[fixturesFlagIdx + 1] || "safe";
-    const fx = loadFixture(which);
-    console.log(`\n=== Vigil — offline demo ("${which}") ===`);
-    console.log(`Scenario: ${fx.label}`);
-    console.log(`Trade: buy ${fx.trade.outputAmountTokens.toLocaleString()} tokens of ${fx.trade.outputMint}`);
-    console.log(`       quoted at $${fx.trade.quotedOutputUsd.toFixed(2)} via pool ${fx.trade.poolAddress}`);
-
-    const result = await checkTrade(fx.trade, {
-      fixtures: { coingecko: fx.coingecko, solana: fx.solana, recordedAt: fx.recordedAt },
-    });
-    printTrace(result);
-    await maybeSignOnDevnet(result);
-    process.exit(result.verdict === "BLOCK" ? 1 : 0);
+  const args=process.argv.slice(2), fixturesIndex=args.indexOf("--fixtures");
+  if(fixturesIndex!==-1) {
+    const name=args[fixturesIndex+1]||"safe";
+    if(name!=="safe"&&name!=="risky") throw new Error("Fixture must be 'safe' or 'risky'.");
+    const fixture=loadFixture(name);
+    console.log("\n=== Vigil offline policy demo ===\nScenario: "+fixture.label);
+    const gated=await assess(fixture.trade,{fixtures:{coingecko:fixture.coingecko,solana:fixture.solana,recordedAt:fixture.recordedAt}});
+    process.exitCode=gated.decision.verdict==="BLOCK"?1:gated.decision.verdict==="WARN"&&!gated.executed?2:0;
+    return;
   }
-
-  const liveFlagIdx = args.indexOf("--live");
-  if (liveFlagIdx !== -1) {
-    const [mint, pool, amountTokens, quotedUsd] = args.slice(liveFlagIdx + 1);
-    if (!mint || !pool || !amountTokens || !quotedUsd) {
-      console.error("Usage: node demo/run-demo.mjs --live <mint> <pool> <outputAmountTokens> <quotedOutputUsd>");
-      process.exit(2);
-    }
-    console.log(`\n=== Vigil — live check ===`);
-    const result = await checkTrade({
-      outputMint: mint,
-      poolAddress: pool,
-      outputAmountTokens: Number(amountTokens),
-      quotedOutputUsd: Number(quotedUsd),
-    });
-    printTrace(result);
-    await maybeSignOnDevnet(result);
-    process.exit(result.verdict === "BLOCK" ? 1 : 0);
+  const liveIndex=args.indexOf("--live");
+  if(liveIndex!==-1) {
+    const [mint,pool,amount,quote]=args.slice(liveIndex+1);
+    const gated=await assess({outputMint:mint,poolAddress:pool,outputAmountTokens:Number(amount),quotedOutputUsd:Number(quote)});
+    process.exitCode=gated.decision.verdict==="BLOCK"?1:gated.decision.verdict==="WARN"&&!gated.executed?2:0;
+    return;
   }
-
-  console.log("Usage:\n  node demo/run-demo.mjs --fixtures safe\n  node demo/run-demo.mjs --fixtures risky\n  node demo/run-demo.mjs --live <mint> <pool> <outputAmountTokens> <quotedOutputUsd>");
-  process.exit(2);
+  console.log("Usage: npm run demo:risky | npm run demo:safe | npm run demo:live -- <mint> <pool> <outputAmountTokens> <quotedOutputUsd>");
+  process.exitCode=2;
 }
-
-main().catch((err) => {
-  console.error("Fatal:", err.message);
-  process.exit(1);
-});
+main().catch((error)=>{console.error("Fatal:",error.message);process.exitCode=1;});
