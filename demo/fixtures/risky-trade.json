@@ -1,0 +1,56 @@
+{
+  "label": "BLOCK — thin new pool, fictitious \"DEMO\" token (not a real deployed token)",
+  "recordedAt": "2026-12-03T00:00:00Z",
+  "trade": {
+    "outputMint": "DEMoPupTok1111111111111111111111111111111",
+    "poolAddress": "DEMoPoo1111111111111111111111111111111111",
+    "outputAmountTokens": 1250000,
+    "quotedOutputUsd": 500.0
+  },
+  "coingecko": {
+    "recordedAt": "2026-12-03T00:00:00Z",
+    "token_price:solana:DEMoPupTok1111111111111111111111111111111": {
+      "data": {
+        "id": "solana_DEMoPupTok1111111111111111111111111111111",
+        "type": "simple_token_price",
+        "attributes": {
+          "token_prices": { "DEMoPupTok1111111111111111111111111111111": "0.00036" },
+          "h24_volume_usd": { "DEMoPupTok1111111111111111111111111111111": "41230.88" },
+          "h24_price_change_percentage": { "DEMoPupTok1111111111111111111111111111111": "212.4" }
+        }
+      }
+    },
+    "pool:solana:DEMoPoo1111111111111111111111111111111111": {
+      "data": {
+        "id": "solana_DEMoPoo1111111111111111111111111111111111",
+        "type": "pool",
+        "attributes": {
+          "name": "DEMO / SOL",
+          "reserve_in_usd": "8412.30",
+          "volume_usd": { "h24": "63820.11" },
+          "pool_created_at": "2026-12-02T19:14:00Z"
+        },
+        "relationships": { "dex": { "data": { "id": "raydium", "type": "dex" } } }
+      }
+    },
+    "top_holders:solana:DEMoPupTok1111111111111111111111111111111": {
+      "data": {
+        "attributes": {
+          "holders": [
+            { "address": "DEMoLP1111111111111111111111111111111111111", "percentage": "22.10", "is_pool_or_locked": true },
+            { "address": "6zFHp2Mvx5t1qK9S5EzjqxUzN6WZr3GqkLhV5qQZscGQ", "percentage": "42.50", "is_pool_or_locked": false },
+            { "address": "3kYyB2vA9MnLZr8WqHdXjX4FvSYPkXQ3Dx1JpGk4R2wE", "percentage": "5.30", "is_pool_or_locked": false }
+          ],
+          "last_updated_at": "2026-12-03T00:00:00Z"
+        }
+      }
+    }
+  },
+  "solana": {
+    "mint:DEMoPupTok1111111111111111111111111111111": {
+      "mintAuthorityActive": true,
+      "freezeAuthorityActive": false,
+      "program": "token"
+    }
+  }
+}

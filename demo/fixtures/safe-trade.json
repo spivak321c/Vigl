@@ -1,0 +1,56 @@
+{
+  "label": "ALLOW — SOL -> USDC through Orca's main pool",
+  "recordedAt": "2026-12-03T00:00:00Z",
+  "trade": {
+    "outputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "poolAddress": "7qbRF6YsyGuLUVs6Y1q64bdVrfe4ZcUUz1JRdoVNUJnm",
+    "outputAmountTokens": 497.32,
+    "quotedOutputUsd": 500.0
+  },
+  "coingecko": {
+    "recordedAt": "2026-12-03T00:00:00Z",
+    "token_price:solana:EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": {
+      "data": {
+        "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "type": "simple_token_price",
+        "attributes": {
+          "token_prices": { "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": "1.0005" },
+          "h24_volume_usd": { "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": "812345123.21" },
+          "h24_price_change_percentage": { "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": "0.01" }
+        }
+      }
+    },
+    "pool:solana:7qbRF6YsyGuLUVs6Y1q64bdVrfe4ZcUUz1JRdoVNUJnm": {
+      "data": {
+        "id": "solana_7qbRF6YsyGuLUVs6Y1q64bdVrfe4ZcUUz1JRdoVNUJnm",
+        "type": "pool",
+        "attributes": {
+          "name": "SOL / USDC",
+          "reserve_in_usd": "48235110.42",
+          "volume_usd": { "h24": "92156340.10" },
+          "pool_created_at": "2021-02-14T00:00:00Z"
+        },
+        "relationships": { "dex": { "data": { "id": "orca", "type": "dex" } } }
+      }
+    },
+    "top_holders:solana:EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": {
+      "data": {
+        "attributes": {
+          "holders": [
+            { "address": "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1", "percentage": "18.40", "is_pool_or_locked": true },
+            { "address": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "percentage": "6.12", "is_pool_or_locked": false },
+            { "address": "FDYMX9cYikcSNuq6WAjbqu6FKM4sCY7bpDoNynJpR6gD", "percentage": "4.85", "is_pool_or_locked": false }
+          ],
+          "last_updated_at": "2026-12-03T00:00:00Z"
+        }
+      }
+    }
+  },
+  "solana": {
+    "mint:EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": {
+      "mintAuthorityActive": false,
+      "freezeAuthorityActive": false,
+      "program": "token"
+    }
+  }
+}

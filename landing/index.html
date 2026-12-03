@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vigil — a circuit breaker for AI trading agents on Solana</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page-bg: #0b0c0e;
+    --page-bg-raised: #14161a;
+    --page-bg-raised-2: #1b1e23;
+    --page-border: #2a2d33;
+    --page-text: #eef0f2;
+    --page-text-dim: #9aa0a8;
+    --page-text-faint: #666b73;
+    --page-amber: #f5a623;
+    --page-amber-dim: #8a6321;
+    --page-red: #ff5c5c;
+    --page-green: #5fd98a;
+    --page-font-display: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --page-font-mono: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--page-bg);
+    color: var(--page-text);
+    font-family: var(--page-font-display);
+    line-height: 1.5;
+    overflow-x: hidden;
+  }
+  a { color: inherit; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+
+  /* ---------- nav ---------- */
+  nav {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(11,12,14,0.88);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--page-border);
+  }
+  nav .wrap { display: flex; align-items: center; justify-content: space-between; padding: 16px 28px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; letter-spacing: 0.01em; }
+  .brand svg { flex-shrink: 0; }
+  .navlinks { display: flex; gap: 28px; font-size: 14px; color: var(--page-text-dim); }
+  .navlinks a:hover { color: var(--page-text); }
+  .navcta {
+    border: 1px solid var(--page-amber-dim); color: var(--page-amber); padding: 8px 16px;
+    border-radius: 6px; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap;
+  }
+  .navcta:hover { background: rgba(245,166,35,0.1); }
+  @media (max-width: 720px) { .navlinks { display: none; } }
+
+  /* ---------- hero ---------- */
+  .hero { padding: 72px 0 56px; }
+  .hero-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px; align-items: center; }
+  @media (max-width: 880px) { .hero-grid { grid-template-columns: 1fr; } }
+  .kicker {
+    font-family: var(--page-font-mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--page-amber); margin-bottom: 18px; display: flex; align-items: center; gap: 8px;
+  }
+  .kicker::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--page-amber); display: inline-block; }
+  h1 {
+    font-size: clamp(34px, 5vw, 52px); font-weight: 700; line-height: 1.08; margin: 0 0 20px; letter-spacing: -0.01em;
+  }
+  h1 .hl { color: var(--page-amber); }
+  .hero-sub { font-size: 17px; color: var(--page-text-dim); max-width: 46ch; margin: 0 0 28px; }
+  .hero-ctas { display: flex; gap: 14px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 7px;
+    font-weight: 600; font-size: 14.5px; text-decoration: none; border: 1px solid transparent;
+  }
+  .btn-primary { background: var(--page-amber); color: #15120a; }
+  .btn-primary:hover { background: #ffb940; }
+  .btn-ghost { border-color: var(--page-border); color: var(--page-text); }
+  .btn-ghost:hover { border-color: var(--page-text-faint); }
+
+  /* ---------- hud panel ---------- */
+  .hud {
+    background: var(--page-bg-raised); border: 1px solid var(--page-border); border-radius: 10px;
+    font-family: var(--page-font-mono); font-size: 12.5px; overflow: hidden;
+    box-shadow: 0 30px 60px -20px rgba(0,0,0,0.6);
+  }
+  .hud-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: var(--page-bg-raised-2); border-bottom: 1px solid var(--page-border); }
+  .hud-dot { width: 9px; height: 9px; border-radius: 50%; }
+  .hud-title { color: var(--page-text-faint); margin-left: 6px; }
+  .hud-body { padding: 18px 18px 16px; }
+  .hud-line { color: var(--page-text-dim); margin-bottom: 10px; }
+  .hud-verdict {
+    display: inline-block; font-weight: 700; letter-spacing: 0.04em; padding: 5px 12px; border-radius: 5px;
+    background: rgba(255,92,92,0.12); color: var(--page-red); border: 1px solid rgba(255,92,92,0.35); margin: 6px 0 14px;
+  }
+  .hud-reason { color: #ffb0b0; margin-bottom: 6px; padding-left: 14px; position: relative; }
+  .hud-reason::before { content: "•"; position: absolute; left: 0; color: var(--page-red); }
+  .hud-rule { border: none; border-top: 1px solid var(--page-border); margin: 14px 0; }
+  .hud-row { display: grid; grid-template-columns: 1.3fr 0.9fr 1.5fr; gap: 10px; color: var(--page-text-dim); padding: 3px 0; align-items: baseline;}
+  .hud-row .lvl-block { color: var(--page-red); font-weight: 600; }
+  .hud-row .lvl-ok { color: var(--page-green); font-weight: 600; }
+  .hud-row .src { color: var(--page-text-faint); font-size: 11px; }
+
+  /* ---------- section shells ---------- */
+  section { padding: 64px 0; border-top: 1px solid var(--page-border); }
+  .section-kicker { font-family: var(--page-font-mono); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--page-text-faint); margin-bottom: 10px; }
+  h2 { font-size: clamp(24px, 3vw, 32px); margin: 0 0 16px; font-weight: 700; letter-spacing: -0.01em; max-width: 30ch; }
+  .lede { color: var(--page-text-dim); font-size: 15.5px; max-width: 62ch; margin-bottom: 36px; }
+
+  /* problem */
+  .problem-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  @media (max-width: 800px) { .problem-grid { grid-template-columns: 1fr; } }
+  .stat-block { font-family: var(--page-font-mono); }
+  .stat-num { font-size: 40px; font-weight: 700; color: var(--page-amber); line-height: 1; }
+  .stat-label { color: var(--page-text-dim); font-size: 13.5px; margin-top: 6px; }
+  .gap-quote {
+    border-left: 2px solid var(--page-amber-dim); padding-left: 18px; color: var(--page-text-dim); font-size: 14.5px;
+  }
+  .gap-quote cite { display: block; margin-top: 10px; font-size: 12.5px; color: var(--page-text-faint); font-style: normal; }
+
+  /* how it works - vertical list, numbered by real check names */
+  .checks { display: flex; flex-direction: column; }
+  .check-row {
+    display: grid; grid-template-columns: 50px 1fr auto; gap: 20px; align-items: start;
+    padding: 22px 0; border-top: 1px solid var(--page-border);
+  }
+  .check-row:first-child { border-top: none; }
+  .check-idx { font-family: var(--page-font-mono); color: var(--page-text-faint); font-size: 13px; padding-top: 3px; }
+  .check-name { font-weight: 600; font-size: 16px; margin-bottom: 4px; }
+  .check-desc { color: var(--page-text-dim); font-size: 14px; max-width: 52ch; }
+  .check-src { font-family: var(--page-font-mono); font-size: 11.5px; color: var(--page-text-faint); white-space: nowrap; padding-top: 4px; text-align: right; }
+
+  /* architecture */
+  .arch { background: var(--page-bg-raised); border: 1px solid var(--page-border); border-radius: 10px; padding: 32px; }
+  .arch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-family: var(--page-font-mono); font-size: 13px; }
+  .arch-node { background: var(--page-bg-raised-2); border: 1px solid var(--page-border); border-radius: 7px; padding: 12px 16px; text-align: center; min-width: 140px; }
+  .arch-node.hl { border-color: var(--page-amber-dim); color: var(--page-amber); }
+  .arch-arrow { color: var(--page-text-faint); font-size: 18px; }
+  .arch-caption { color: var(--page-text-faint); font-size: 12.5px; margin-top: 18px; }
+
+  /* policy table */
+  table.policy { width: 100%; border-collapse: collapse; font-family: var(--page-font-mono); font-size: 13.5px; }
+  table.policy th { text-align: left; color: var(--page-text-faint); font-weight: 500; padding: 10px 14px; border-bottom: 1px solid var(--page-border); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+  table.policy td { padding: 12px 14px; border-bottom: 1px solid var(--page-border); color: var(--page-text); }
+  table.policy td.dim { color: var(--page-text-dim); }
+  table.policy tr:hover td { background: rgba(255,255,255,0.02); }
+
+  /* RFS callout */
+  .rfs {
+    background: linear-gradient(180deg, rgba(245,166,35,0.06), transparent);
+    border: 1px solid var(--page-amber-dim); border-radius: 10px; padding: 28px 32px;
+  }
+  .rfs .tag { font-family: var(--page-font-mono); font-size: 11.5px; color: var(--page-amber); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 10px; }
+  .rfs p { color: var(--page-text-dim); font-size: 15px; max-width: 68ch; margin: 0 0 10px; }
+  .rfs a { color: var(--page-amber); text-decoration: underline; }
+
+  /* cta */
+  .cta-final { text-align: left; }
+  .install {
+    font-family: var(--page-font-mono); font-size: 13.5px; background: var(--page-bg-raised); border: 1px solid var(--page-border);
+    border-radius: 8px; padding: 16px 20px; margin: 22px 0 28px; color: var(--page-text-dim); overflow-x: auto;
+  }
+  .install .cmt { color: var(--page-text-faint); }
+  .install .cmd { color: var(--page-green); }
+
+  footer { border-top: 1px solid var(--page-border); padding: 36px 0 48px; }
+  .foot-row { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; }
+  .foot-attr { font-size: 12.5px; color: var(--page-text-faint); max-width: 60ch; }
+  .foot-links { display: flex; gap: 18px; font-size: 13px; color: var(--page-text-dim); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .fade-in { animation: fadeIn 0.5s ease-out both; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 2L3 6V12C3 17.5 6.8 21.7 12 23C17.2 21.7 21 17.5 21 12V6L12 2Z" stroke="#f5a623" stroke-width="1.6" fill="none"/><path d="M8.5 12.5L10.8 14.8L15.5 9.5" stroke="#f5a623" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Vigil
+    </div>
+    <div class="navlinks">
+      <a href="#problem">Why</a>
+      <a href="#how">How it works</a>
+      <a href="#policy">Policy</a>
+      <a href="#rfs">Solana RFS</a>
+    </div>
+    <a class="navcta" href="https://github.com/your-org/vigil" target="_blank" rel="noopener">View on GitHub →</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="kicker">Coingecko Long Tail Hackathon · Agents track</div>
+      <h1>Your agent is about to sign<br>a <span class="hl">bad trade</span>. Vigil stops it.</h1>
+      <p class="hero-sub">A pre-sign circuit breaker for Solana trading agents. Before a swap is signed, Vigil checks it against Coingecko's live onchain price, pool liquidity and holder data, plus the mint's real authority state on Solana — and blocks the ones that don't check out.</p>
+      <div class="hero-ctas">
+        <a class="btn btn-primary" href="#how">See how it decides →</a>
+        <a class="btn btn-ghost" href="https://github.com/your-org/vigil#readme" target="_blank" rel="noopener">Read the README</a>
+      </div>
+    </div>
+    <div class="hud fade-in">
+      <div class="hud-bar">
+        <div class="hud-dot" style="background:#ff5f56"></div>
+        <div class="hud-dot" style="background:#ffbd2e"></div>
+        <div class="hud-dot" style="background:#27c93f"></div>
+        <span class="hud-title">vigil_check_trade</span>
+      </div>
+      <div class="hud-body">
+        <div class="hud-line">buy 1,250,000 tokens — quoted $500.00 via a 19h-old pool</div>
+        <div class="hud-verdict">⛔ BLOCK</div>
+        <div class="hud-reason">11.11% off Coingecko's onchain fair value (limit 3%)</div>
+        <div class="hud-reason">pool liquidity $8,412 — below the $20,000 floor</div>
+        <div class="hud-reason">top non-LP holder owns 42.5% of supply</div>
+        <div class="hud-reason">mint authority still live on-chain</div>
+        <hr class="hud-rule">
+        <div class="hud-row"><span>price_impact</span><span class="lvl-block">BLOCK</span><span class="src">coingecko · onchain/token_price</span></div>
+        <div class="hud-row"><span>pool_liquidity</span><span class="lvl-block">BLOCK</span><span class="src">coingecko · onchain/pools</span></div>
+        <div class="hud-row"><span>holder_conc.</span><span class="lvl-block">BLOCK</span><span class="src">coingecko · top_holders</span></div>
+        <div class="hud-row"><span>mint_authority</span><span class="lvl-block">BLOCK</span><span class="src">solana-rpc · getMint</span></div>
+        <div class="hud-row"><span>freeze_authority</span><span class="lvl-ok">OK</span><span class="src">solana-rpc · getMint</span></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section id="problem">
+  <div class="wrap">
+    <div class="section-kicker">The problem</div>
+    <h2>Agents sign trades faster than anyone can check them.</h2>
+    <p class="lede">Solana Agent Kit bots, MCP-connected copilots and custom trading agents now execute swaps with no human in the loop. The thing missing isn't more trading logic — it's a second, independent opinion that reads real market data before a signature goes out.</p>
+    <div class="problem-grid">
+      <div>
+        <div class="stat-block">
+          <div class="stat-num">5</div>
+          <div class="stat-label">of this track's own prompts describe agents that <em>observe and narrate</em> markets — none that <em>enforce</em> a policy before a signature is produced.</div>
+        </div>
+      </div>
+      <div class="gap-quote">
+        Solana's own November 2026 Request for Startups names this directly: its "Security for the agentic age" request asks for agent-specific permissions and runtime firewalls, and an ecosystem scan of that list singles the category out as still an open gap, not a crowded one.
+        <cite>— Solana Foundation Request for Startups, "Security for the agentic age" (Robert Chen, OtterSec)</cite>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <div class="section-kicker">How Vigil decides</div>
+    <h2>Five checks, every one traced to a live source.</h2>
+    <p class="lede">Call <code>vigil_check_trade</code> with a proposed swap. Vigil fetches real data for all five checks in parallel, runs your policy, and returns a verdict with every number sourced — never a guess, never a cached assumption.</p>
+    <div class="checks">
+      <div class="check-row">
+        <div class="check-idx">01</div>
+        <div><div class="check-name">Price impact</div><div class="check-desc">Compares the swap's quoted output against Coingecko's onchain fair value for the token. Default limit: 3% deviation.</div></div>
+        <div class="check-src">/onchain/simple/.../token_price</div>
+      </div>
+      <div class="check-row">
+        <div class="check-idx">02</div>
+        <div><div class="check-name">Pool liquidity</div><div class="check-desc">Reads the pool's real USD reserves. A trade routed through a pool below the floor gets blocked regardless of quoted price.</div></div>
+        <div class="check-src">/onchain/networks/.../pools/{address}</div>
+      </div>
+      <div class="check-row">
+        <div class="check-idx">03</div>
+        <div><div class="check-name">Holder concentration</div><div class="check-desc">Excludes LP/locked addresses, then checks what the largest remaining wallet controls — a proxy for rug risk a price chart can't show.</div></div>
+        <div class="check-src">/onchain/.../top_holders</div>
+      </div>
+      <div class="check-row">
+        <div class="check-idx">04</div>
+        <div><div class="check-name">Mint authority</div><div class="check-desc">Reads the SPL mint account directly over Solana RPC. If mint authority is still live, supply can be inflated at will — blocked by default.</div></div>
+        <div class="check-src">solana-rpc · getMint()</div>
+      </div>
+      <div class="check-row">
+        <div class="check-idx">05</div>
+        <div><div class="check-name">Freeze authority</div><div class="check-desc">Same ground-truth read — a live freeze authority means holder accounts can be frozen after the fact.</div></div>
+        <div class="check-src">solana-rpc · getMint()</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="architecture">
+  <div class="wrap">
+    <div class="section-kicker">Architecture</div>
+    <h2>Vigil sits between the quote and the signature.</h2>
+    <div class="arch">
+      <div class="arch-row">
+        <div class="arch-node">Trading agent<br><span style="color:#666b73">(Agent Kit / MCP client)</span></div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-node hl">vigil_check_trade<br><span style="color:#8a6321">MCP tool</span></div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-node">Coingecko onchain API<br>+ Solana RPC</div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-node">ALLOW / WARN / BLOCK<br><span style="color:#666b73">+ sourced trace</span></div>
+      </div>
+      <div class="arch-caption">On BLOCK, the agent never builds the transaction. On ALLOW/WARN, the agent proceeds to sign — Vigil never holds a key and never signs anything itself.</div>
+    </div>
+  </div>
+</section>
+
+<section id="policy">
+  <div class="wrap">
+    <div class="section-kicker">Default policy</div>
+    <h2>Every threshold is a config value, not a magic number buried in code.</h2>
+    <table class="policy">
+      <tr><th>Check</th><th>Warn</th><th>Block</th></tr>
+      <tr><td>Price impact vs. Coingecko fair value</td><td class="dim">≥ 1.0%</td><td>≥ 3.0%</td></tr>
+      <tr><td>Pool liquidity (USD)</td><td class="dim">&lt; $75,000</td><td>&lt; $20,000</td></tr>
+      <tr><td>Top non-LP holder share</td><td class="dim">≥ 15%</td><td>≥ 30%</td></tr>
+      <tr><td>Mint authority live</td><td class="dim">—</td><td>blocked by default</td></tr>
+      <tr><td>Freeze authority live</td><td class="dim">—</td><td>blocked by default</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="rfs">
+  <div class="wrap">
+    <div class="rfs">
+      <div class="tag">Solana Request for Startups</div>
+      <p><strong>Category: Security for the agentic age.</strong> The Foundation's brief asks for agent-specific permissions, continuous monitoring and runtime firewalls as attackers gain new capabilities from AI. Vigil is a runtime firewall for exactly one dangerous action — an agent signing a swap — built on the data Coingecko already indexes, not a new oracle.</p>
+      <p><a href="https://solana.com/solutions/request-for-startups" target="_blank" rel="noopener">Read the Request for Startups →</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="cta-final">
+  <div class="wrap">
+    <div class="section-kicker">Try it</div>
+    <h2>Two commands, one real decision.</h2>
+    <div class="install"><span class="cmt"># clone, install, run the offline demo (no API key needed)</span><br>
+    <span class="cmd">git clone</span> https://github.com/your-org/vigil && cd vigil<br>
+    <span class="cmd">npm install</span><br>
+    <span class="cmd">npm run demo:risky</span>   <span class="cmt"># -&gt; BLOCK, with the full trace above</span><br>
+    <span class="cmd">npm run demo:safe</span>    <span class="cmt"># -&gt; ALLOW, signs a real devnet transaction</span>
+    </div>
+    <div class="hero-ctas">
+      <a class="btn btn-primary" href="https://github.com/your-org/vigil" target="_blank" rel="noopener">Get the code →</a>
+      <a class="btn btn-ghost" href="#" id="video-link">Watch the 3-minute demo</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot-row">
+    <div class="foot-attr">Market and onchain data provided by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener" style="color:#9aa0a8">Coingecko API</a>. Mint and freeze authority state read directly from Solana RPC. Built for the Coingecko Long Tail hackathon, December 2026.</div>
+    <div class="foot-links">
+      <a href="https://github.com/your-org/vigil" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/your-org/vigil/blob/main/README.md" target="_blank" rel="noopener">README</a>
+      <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Coingecko API</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

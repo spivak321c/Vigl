@@ -1,0 +1,24 @@
+{
+  "name": "vigil-trade-guard",
+  "version": "0.1.0",
+  "description": "A circuit breaker for AI trading agents on Solana — checks a swap against live Coingecko market data and live Solana mint state before it signs.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "demo:safe": "node demo/run-demo.mjs --fixtures safe",
+    "demo:risky": "node demo/run-demo.mjs --fixtures risky",
+    "demo:live": "node demo/run-demo.mjs --live",
+    "mcp": "node mcp/server.js",
+    "record-fixtures": "node scripts/record-fixtures.mjs",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.4",
+    "@solana/spl-token": "^0.4.9",
+    "@solana/web3.js": "^1.95.3",
+    "dotenv": "^16.4.5"
+  },
+  "engines": {
+    "node": ">=18.17"
+  }
+}
