@@ -75,12 +75,26 @@ The fixtures in demo/fixtures/ are hand-authored response-shaped examples. They 
 
 Vigil reads the SPL mint account over Solana RPC using getMint, including the Token-2022 program fallback, to inspect live mint and freeze authorities. This is direct Solana onchain state, independent of CoinGecko market data.
 
-The caller's transaction signer remains outside Vigil. Integration contract:
+The caller's transaction signer remains outside Vigil. The exported withTradeGate helper provides a guard that calls the execution callback only after ALLOW. WARN is denied unless the caller explicitly sets allowWarn after its own review/approval step:
+
+~~~js
+import { withTradeGate } from "./src/index.js";
+
+const result = await withTradeGate(trade, async ({ trade, decision }) => {
+  return buildAndSignSwap(trade);
+}, { allowWarn: false });
+
+if (!result.executed) {
+  console.log("Trade did not reach the signing path:", result.decision.verdict);
+}
+~~~
+
+Integration contract:
 
 1. Obtain a proposed swap quote from your execution/aggregator layer.
 2. Call Vigil with the output mint, routed pool, token amount and quoted USD value.
 3. On **BLOCK**, do not build or sign the transaction.
-4. On **WARN**, follow your explicit review/approval policy; do not silently treat WARN as ALLOW.
+4. On **WARN**, the gate stops execution by default. An integration may pass allowWarn only after its explicit review/approval flow.
 5. On **ALLOW**, your own transaction builder and signer may proceed under their own controls.
 
 The CLI's optional devnet demonstration sends a native SOL transfer only. It does not execute a swap.
