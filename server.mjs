@@ -127,7 +127,7 @@ async function serveStatic(req, res, pathname) {
   let decoded;
   try { decoded = decodeURIComponent(pathname); }
   catch { sendJson(res, 400, { error: "Invalid URL path." }); return; }
-  const relative = decoded === "/" ? "index.html" : decoded.replace(/^\\/+/, "");
+  const relative = decoded === "/" ? "index.html" : decoded.slice(1);
   const filename = path.resolve(PUBLIC, relative);
   if (filename !== PUBLIC && !filename.startsWith(PUBLIC + path.sep)) {
     sendJson(res, 403, { error: "Forbidden." }); return;

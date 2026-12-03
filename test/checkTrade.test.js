@@ -17,7 +17,7 @@ test("risky fixture produces BLOCK with traceable reasons", async () => {
   assert.equal(result.verdict,"BLOCK"); assert.equal(result.trace.length,5); assert.ok(result.reasons.length>=3);
 });
 test("missing market data fails closed instead of silently passing", async () => {
-  const result = await checkTrade({outputMint:"11111111111111111111111111111111",poolAddress:"11111111111111111111111111111111",outputAmountTokens:1,quotedOutputUsd:1},{apiKey:""});
+  const result = await checkTrade({outputMint:"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",poolAddress:"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",outputAmountTokens:1,quotedOutputUsd:1},{apiKey:""});
   assert.equal(result.verdict,"BLOCK"); assert.ok(result.trace.some((row)=>row.unavailable));
   assert.ok(result.reasons.some((reason)=>reason.includes("unavailable")));
 });

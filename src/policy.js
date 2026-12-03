@@ -30,7 +30,7 @@ export function evaluatePolicy(ctx, policy = DEFAULT_POLICY) {
     const deviation = Math.abs(ctx.priceImpactPct);
     if (deviation >= policy.maxPriceImpactPct) {
       level = "BLOCK";
-      reasons.push("Quoted output is " + ctx.priceImpactPct.toFixed(2) + "% off Coingecko onchain fair value (block limit " + policy.maxPriceImpactPct + "%).");
+      reasons.push("Quoted output is " + ctx.priceImpactPct.toFixed(2) + "% off Coingecko's onchain fair value (block limit " + policy.maxPriceImpactPct + "%).");
     } else if (deviation >= policy.warnPriceImpactPct) {
       level = "WARN";
       reasons.push("Quoted output is " + ctx.priceImpactPct.toFixed(2) + "% off fair value (warning limit " + policy.warnPriceImpactPct + "%).");
