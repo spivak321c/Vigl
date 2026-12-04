@@ -2,7 +2,7 @@
   "name":"vigil","version":"0.2.0",
   "description":"A fail-closed transaction firewall and control plane for Solana trading agents.",
   "type":"module","license":"MIT",
-  "scripts":{"start":"node server.mjs","dev":"node --watch server.mjs","demo:safe":"node demo/run-demo.mjs --fixtures safe","demo:risky":"node demo/run-demo.mjs --fixtures risky","demo:live":"node demo/run-demo.mjs --live","mcp":"node mcp/server.js","record-fixtures":"node scripts/record-fixtures.mjs","test":"node --test test/"},
+  "scripts":{"start":"node server.mjs","dev":"node --watch server.mjs","demo:safe":"node demo/run-demo.mjs --fixtures safe","demo:risky":"node demo/run-demo.mjs --fixtures risky","demo:live":"node demo/run-demo.mjs --live","mcp":"node mcp/server.js","record-fixtures":"node scripts/record-fixtures.mjs","test":"node --test test/*.test.js"},
   "dependencies":{"@modelcontextprotocol/sdk":"^1.0.4","@solana/spl-token":"^0.4.9","@solana/web3.js":"^1.95.3","dotenv":"^16.4.5"},
   "engines":{"node":">=18.17"}
 }

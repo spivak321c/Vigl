@@ -92,25 +92,25 @@ function source(provider, result, fallback) {
 }
 
 function readFairPrice(data, mint) {
-  const prices = data?.data?.attributes?.token_prices;
+  const prices = data?.data?.data?.attributes?.token_prices;
   if (!prices || typeof prices !== "object") return null;
   const key = Object.keys(prices).find((candidate) => candidate.toLowerCase() === mint.toLowerCase());
   return key ? finiteNumber(prices[key]) : null;
 }
 
 function readPool(data) {
-  const attrs = data?.data?.attributes;
+  const attrs = data?.data?.data?.attributes;
   if (!attrs) return { reserveUsd: null, name: null, dex: null, volume24hUsd: null };
   return {
     reserveUsd: finiteNumber(attrs.reserve_in_usd),
     name: attrs.name || null,
-    dex: data?.data?.relationships?.dex?.data?.id || null,
+    dex: data?.data?.data?.relationships?.dex?.data?.id || null,
     volume24hUsd: finiteNumber(attrs.volume_usd?.h24),
   };
 }
 
 function readTopHolder(data) {
-  const holders = data?.data?.attributes?.holders;
+  const holders = data?.data?.data?.attributes?.holders;
   if (!Array.isArray(holders) || holders.length === 0) return { topHolderPct: null, holders: [] };
   const nonPool = holders.filter((holder) => !holder.is_pool_or_locked);
   const top = (nonPool.length ? nonPool : holders)[0];
