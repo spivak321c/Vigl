@@ -40,7 +40,7 @@ test("blocks on a live mint authority even when every other check passes", () =>
   };
   const result = evaluatePolicy(ctx, DEFAULT_POLICY);
   assert.equal(result.verdict, "BLOCK");
-  assert.ok(result.reasons.some((r) => r.includes("Mint authority is still live")));
+  assert.ok(result.reasons.some((r) => r.includes("Mint authority is still active")));
 });
 
 test("warns, but does not block, on moderate holder concentration", () => {

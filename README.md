@@ -26,8 +26,8 @@ The sample scenarios are illustrative. The "safe" sample proves the deterministi
 Requirements: Node.js 18.17+ and npm.
 
 ~~~bash
-git clone https://github.com/spivak321c/vigil.git
-cd vigil
+git clone https://github.com/spivak321c/Vigl.git
+cd Vigl
 npm install
 cp .env.example .env
 npm start
@@ -144,7 +144,7 @@ Add a stdio server entry to your MCP client configuration:
   "mcpServers": {
     "vigil": {
       "command": "node",
-      "args": ["/absolute/path/to/vigil/mcp/server.js"]
+      "args": ["/absolute/path/to/Vigl/mcp/server.js"]
     }
   }
 }
